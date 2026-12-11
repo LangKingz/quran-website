@@ -1,0 +1,38 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-paper: #F8F6F1;
+  --color-paper-elevated: #FFFFFF;
+  --color-emerald-deep: #1F6E58;
+  --color-emerald-hover: #185746;
+  --color-charcoal: #111315;
+  --color-charcoal-elevated: #191D20;
+  --color-gold: #D4AF37;
+  --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+:root {
+  color-scheme: light;
+}
+
+.dark {
+  color-scheme: dark;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: #F8F6F1;
+  color: #111315;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+.dark body {
+  background-color: #111315;
+  color: #F8F6F1;
+}
