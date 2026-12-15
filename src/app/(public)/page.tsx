@@ -1,11 +1,8 @@
 import Link from "next/link";
 import { DownloadApkButton } from "@/components/DownloadApkButton";
 import { PhoneShowcase } from "@/components/PhoneShowcase";
-import { DEFAULT_RELEASE } from "@/lib/constants";
 import { formatBytes, formatDateId } from "@/lib/dates";
-import { isFirebaseAdminConfigured } from "@/lib/firebase/admin";
-import { getLatestRelease } from "@/lib/server/releases";
-import type { AppRelease } from "@/lib/types";
+import { getLatestGitHubRelease } from "@/lib/server/github-releases";
 
 export const dynamic = "force-dynamic";
 
@@ -93,17 +90,8 @@ const dataSources = [
   },
 ];
 
-async function resolveLatestRelease(): Promise<AppRelease> {
-  if (!isFirebaseAdminConfigured()) return DEFAULT_RELEASE;
-  try {
-    return (await getLatestRelease()) ?? DEFAULT_RELEASE;
-  } catch {
-    return DEFAULT_RELEASE;
-  }
-}
-
 export default async function LandingPage() {
-  const release = await resolveLatestRelease();
+  const release = await getLatestGitHubRelease();
 
   return (
     <div>
@@ -179,10 +167,20 @@ export default async function LandingPage() {
               {/* Catatan rilis ringkas */}
               {release.changelog && (
                 <div className="mt-5 max-w-xl rounded-2xl border border-emerald-deep/15 bg-emerald-deep/5 px-4 py-3 text-xs dark:border-gold/20 dark:bg-gold/5">
-                  <p className="font-bold text-emerald-deep dark:text-gold">
-                    Yang baru di v{release.versionName}:
-                  </p>
-                  <p className="mt-1 whitespace-pre-line leading-relaxed text-charcoal/75 dark:text-paper/75">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-bold text-emerald-deep dark:text-gold">
+                      Rilis GitHub ({release.tagName}) · v{release.versionName}
+                    </p>
+                    <a
+                      href={release.htmlUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-semibold text-emerald-deep underline hover:opacity-80 dark:text-gold"
+                    >
+                      Lihat di GitHub &rarr;
+                    </a>
+                  </div>
+                  <p className="mt-1.5 whitespace-pre-line leading-relaxed text-charcoal/75 dark:text-paper/75">
                     {release.changelog}
                   </p>
                 </div>

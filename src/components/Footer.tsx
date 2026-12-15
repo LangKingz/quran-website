@@ -42,11 +42,6 @@ export function Footer() {
                   Dokumentasi Teknis
                 </Link>
               </li>
-              <li>
-                <Link href="/admin/login" className="hover:text-emerald-deep dark:hover:text-gold">
-                  Portal Admin
-                </Link>
-              </li>
             </ul>
           </div>
 

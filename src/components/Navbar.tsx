@@ -49,12 +49,6 @@ export function Navbar() {
             </svg>
             Unduh APK
           </a>
-          <Link
-            href="/admin"
-            className="hidden rounded-xl border border-charcoal/15 px-3 py-2 text-xs font-semibold text-charcoal/75 transition hover:border-emerald-deep/50 hover:text-emerald-deep dark:border-paper/15 dark:text-paper/75 dark:hover:border-gold/50 dark:hover:text-gold lg:inline-flex"
-          >
-            Admin
-          </Link>
           <ThemeToggle />
         </div>
       </div>
@@ -73,9 +67,6 @@ export function Navbar() {
             {item.label}
           </Link>
         ))}
-        <Link href="/admin" className="text-charcoal/55 hover:text-emerald-deep dark:text-paper/55 dark:hover:text-gold">
-          Admin
-        </Link>
       </nav>
     </header>
   );

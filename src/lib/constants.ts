@@ -1,16 +1,16 @@
 import type { AppRelease } from "@/lib/types";
 
-/**
- * Rilis bawaan aplikasi Al-Qur'an Digital (com.quran.digital).
- * Dipakai sebagai fallback otomatis jika Firestore belum dikonfigurasi
- * atau belum memiliki dokumen di koleksi `app_releases`, sehingga
- * tombol Download APK selalu berfungsi sejak deploy pertama.
- */
-export const DEFAULT_APK_URL =
-  "https://github.com/LangKingz/quran-website/releases/download/Quran/Quran.apk";
+export const GITHUB_REPO = "LangKingz/quran-website";
+export const GITHUB_RELEASE_TAG = "Quran";
+export const GITHUB_RELEASE_PAGE_URL = `https://github.com/${GITHUB_REPO}/releases/tag/${GITHUB_RELEASE_TAG}`;
+export const DEFAULT_APK_URL = `https://github.com/${GITHUB_REPO}/releases/download/${GITHUB_RELEASE_TAG}/Quran.apk`;
 
+/**
+ * Rilis bawaan sebagai fallback otomatis bila GitHub API sedang rate-limit
+ * atau tidak terjangkau.
+ */
 export const DEFAULT_RELEASE: AppRelease = {
-  id: "default-github-release",
+  id: "github-release-quran",
   versionName: "1.0.0",
   versionCode: 1,
   changelog:

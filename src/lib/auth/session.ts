@@ -15,6 +15,7 @@ const MAX_AUTH_AGE_SECONDS = 5 * 60;
 function adminEmailAllowlist(): Set<string> {
   return new Set(
     (process.env.ADMIN_EMAILS ?? "")
+      .replace(/^["']|["']$/g, "")
       .split(",")
       .map((e) => e.trim().toLowerCase())
       .filter(Boolean)

@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { BrandLogo } from "@/components/BrandLogo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { AdminLoginForm } from "@/components/admin/AdminLoginForm";
-import { getAdminSession } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
 
@@ -14,11 +14,15 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminLoginPage() {
-  try {
-    const session = await getAdminSession();
-    if (session) redirect("/admin");
-  } catch {
-    // Jika Firebase Admin belum dikonfigurasi, tetap tampilkan halaman login agar pesan error terlihat.
+  const store = await cookies();
+  if (store.get("qd_admin_session")?.value) {
+    try {
+      const { getAdminSession } = await import("@/lib/auth/session");
+      const session = await getAdminSession();
+      if (session) redirect("/admin");
+    } catch {
+      // Tetap tampilkan halaman login jika verifikasi gagal.
+    }
   }
 
   return (
@@ -37,8 +41,8 @@ export default async function AdminLoginPage() {
         </div>
 
         <p className="mt-4 text-xs leading-relaxed text-charcoal/70 dark:text-paper/70">
-          Masuk menggunakan akun Firebase Auth yang memiliki hak akses admin untuk mengelola rilis APK, memantau
-          traffic, dan melihat ringkasan perangkat aktif.
+          Masuk dengan akun Google admin yang terdaftar untuk mengelola rilis APK, memantau traffic, dan melihat
+          ringkasan perangkat aktif.
         </p>
 
         <AdminLoginForm />

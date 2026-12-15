@@ -1,11 +1,7 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AdminDashboardClient } from "@/components/admin/AdminDashboardClient";
-import { getAdminSession } from "@/lib/auth/session";
-import { isFirebaseAdminConfigured } from "@/lib/firebase/admin";
-import { getTrafficSummary } from "@/lib/server/traffic";
-import { listAppUsers } from "@/lib/server/users";
-import { listReleases } from "@/lib/server/releases";
 
 export const dynamic = "force-dynamic";
 
@@ -14,19 +10,36 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+function hasFirebaseAdminEnv(): boolean {
+  return Boolean(
+    (process.env.FIREBASE_PROJECT_ID?.trim() &&
+      process.env.FIREBASE_CLIENT_EMAIL?.trim() &&
+      process.env.FIREBASE_PRIVATE_KEY?.trim()) ||
+      process.env.GOOGLE_APPLICATION_CREDENTIALS?.trim()
+  );
+}
+
 export default async function AdminDashboardPage() {
-  if (!isFirebaseAdminConfigured()) {
+  const store = await cookies();
+  if (!hasFirebaseAdminEnv() || !store.get("qd_admin_session")?.value) {
     redirect("/admin/login");
   }
 
   let session = null;
   try {
+    const { getAdminSession } = await import("@/lib/auth/session");
     session = await getAdminSession();
   } catch {
     redirect("/admin/login");
   }
 
   if (!session) redirect("/admin/login");
+
+  const [{ getTrafficSummary }, { listAppUsers }, { listReleases }] = await Promise.all([
+    import("@/lib/server/traffic"),
+    import("@/lib/server/users"),
+    import("@/lib/server/releases"),
+  ]);
 
   const [traffic, usersResult, releases] = await Promise.all([
     getTrafficSummary(30, 150),

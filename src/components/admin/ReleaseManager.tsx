@@ -1,10 +1,16 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
-import { getClientStorage, isFirebaseClientConfigured } from "@/lib/firebase/client";
+import { GITHUB_RELEASE_PAGE_URL } from "@/lib/constants";
 import { formatBytes, formatDateTimeId } from "@/lib/dates";
 import type { AppRelease } from "@/lib/types";
+
+interface GitHubReleaseItem extends AppRelease {
+  htmlUrl: string;
+  tagName: string;
+  githubDownloads: number;
+  assetName: string | null;
+}
 
 interface ReleaseManagerProps {
   releases: AppRelease[];
@@ -16,12 +22,12 @@ export function ReleaseManager({ releases, onReleasesChange }: ReleaseManagerPro
   const [versionName, setVersionName] = useState("");
   const [versionCode, setVersionCode] = useState("");
   const [apkUrl, setApkUrl] = useState("");
-  const [storagePath, setStoragePath] = useState("");
   const [fileSizeBytes, setFileSizeBytes] = useState("");
   const [minAndroid, setMinAndroid] = useState("8.0");
   const [changelog, setChangelog] = useState("");
   const [isLatest, setIsLatest] = useState(true);
-  const [uploading, setUploading] = useState(false);
+  const [checkingGithub, setCheckingGithub] = useState(false);
+  const [githubReleases, setGithubReleases] = useState<GitHubReleaseItem[]>([]);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
@@ -30,7 +36,6 @@ export function ReleaseManager({ releases, onReleasesChange }: ReleaseManagerPro
     setVersionName("");
     setVersionCode("");
     setApkUrl("");
-    setStoragePath("");
     setFileSizeBytes("");
     setMinAndroid("8.0");
     setChangelog("");
@@ -42,7 +47,6 @@ export function ReleaseManager({ releases, onReleasesChange }: ReleaseManagerPro
     setVersionName(release.versionName);
     setVersionCode(String(release.versionCode));
     setApkUrl(release.apkUrl);
-    setStoragePath(release.storagePath ?? "");
     setFileSizeBytes(release.fileSizeBytes ? String(release.fileSizeBytes) : "");
     setMinAndroid(release.minAndroid ?? "");
     setChangelog(release.changelog);
@@ -50,32 +54,45 @@ export function ReleaseManager({ releases, onReleasesChange }: ReleaseManagerPro
     setMessage(null);
   }
 
-  async function handleFileUpload(file: File) {
-    if (!isFirebaseClientConfigured()) {
-      setMessage({ type: "err", text: "Firebase Storage client belum dikonfigurasi." });
-      return;
-    }
-    setUploading(true);
+  function applyFromGitHub(gh: GitHubReleaseItem) {
+    setEditingId(null);
+    setVersionName(gh.versionName);
+    setVersionCode(String(gh.versionCode));
+    setApkUrl(gh.apkUrl);
+    setFileSizeBytes(gh.fileSizeBytes ? String(gh.fileSizeBytes) : "");
+    setMinAndroid(gh.minAndroid ?? "8.0");
+    setChangelog(gh.changelog);
+    setIsLatest(true);
+    setMessage({ type: "ok", text: `Data rilis GitHub (${gh.tagName}) berhasil diisi ke form.` });
+  }
+
+  async function handleCheckGitHub() {
+    setCheckingGithub(true);
     setMessage(null);
     try {
-      const safeName = file.name.replace(/[^A-Za-z0-9._-]/g, "_");
-      const path = `releases/${Date.now()}-${safeName}`;
-      const storageRef = ref(getClientStorage(), path);
-      await uploadBytes(storageRef, file, {
-        contentType: file.type || "application/vnd.android.package-archive",
-      });
-      const url = await getDownloadURL(storageRef);
-      setApkUrl(url);
-      setStoragePath(path);
-      setFileSizeBytes(String(file.size));
-      setMessage({ type: "ok", text: "Berkas APK berhasil diunggah ke Firebase Storage." });
-    } catch (err) {
-      setMessage({
-        type: "err",
-        text: err instanceof Error ? err.message : "Gagal mengunggah APK ke Firebase Storage.",
-      });
+      const res = await fetch("/api/admin/releases?source=github");
+      const json = (await res.json()) as {
+        ok: boolean;
+        data?: { githubReleases: GitHubReleaseItem[] };
+        error?: { message?: string };
+      };
+      if (!res.ok || !json.ok || !json.data) {
+        setMessage({ type: "err", text: json.error?.message ?? "Gagal mengecek GitHub Releases." });
+        return;
+      }
+      setGithubReleases(json.data.githubReleases);
+      if (json.data.githubReleases.length === 0) {
+        setMessage({
+          type: "err",
+          text: "Tidak ada rilis ditemukan atau GitHub API sedang rate-limit. Coba lagi beberapa menit lagi atau isi GITHUB_TOKEN di env.",
+        });
+      } else {
+        applyFromGitHub(json.data.githubReleases[0]);
+      }
+    } catch {
+      setMessage({ type: "err", text: "Gagal menghubungi server saat mengecek GitHub Releases." });
     } finally {
-      setUploading(false);
+      setCheckingGithub(false);
     }
   }
 
@@ -89,7 +106,7 @@ export function ReleaseManager({ releases, onReleasesChange }: ReleaseManagerPro
         versionName: versionName.trim(),
         versionCode: Number(versionCode),
         apkUrl: apkUrl.trim(),
-        storagePath: storagePath.trim() || null,
+        storagePath: null,
         fileSizeBytes: fileSizeBytes.trim() ? Number(fileSizeBytes) : null,
         minAndroid: minAndroid.trim() || null,
         changelog: changelog.trim(),
@@ -120,7 +137,7 @@ export function ReleaseManager({ releases, onReleasesChange }: ReleaseManagerPro
 
       setMessage({
         type: "ok",
-        text: editingId ? "Rilis berhasil diperbarui." : "Rilis baru berhasil dipublikasikan.",
+        text: editingId ? "Rilis berhasil diperbarui." : "Rilis baru berhasil dicatat.",
       });
       resetForm();
     } catch {
@@ -132,22 +149,44 @@ export function ReleaseManager({ releases, onReleasesChange }: ReleaseManagerPro
 
   return (
     <section className="rounded-2xl border border-charcoal/10 bg-paper-elevated p-5 dark:border-paper/10 dark:bg-charcoal-elevated sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-bold text-charcoal dark:text-paper">Manajemen Rilis APK</h2>
+          <h2 className="text-base font-bold text-charcoal dark:text-paper">
+            Manajemen Rilis APK (GitHub Releases)
+          </h2>
           <p className="text-xs text-charcoal/60 dark:text-paper/60">
-            Kelola versi rilis, changelog, dan URL berkas APK pada Firebase Storage.
+            Halaman utama otomatis mengecek rilis terbaru dari{" "}
+            <a
+              href={GITHUB_RELEASE_PAGE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-emerald-deep underline dark:text-gold"
+            >
+              GitHub Releases
+            </a>
+            .
           </p>
         </div>
-        {editingId && (
+
+        <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={resetForm}
-            className="rounded-lg border border-charcoal/15 px-3 py-1.5 text-xs font-semibold text-charcoal/75 hover:text-emerald-deep dark:border-paper/15 dark:text-paper/75"
+            onClick={handleCheckGitHub}
+            disabled={checkingGithub}
+            className="rounded-xl border border-emerald-deep/30 bg-emerald-deep/10 px-3.5 py-2 text-xs font-semibold text-emerald-deep transition hover:bg-emerald-deep hover:text-paper disabled:opacity-60 dark:border-gold/30 dark:bg-gold/10 dark:text-gold dark:hover:bg-gold dark:hover:text-charcoal"
           >
-            Batal Edit
+            {checkingGithub ? "Mengecek GitHub..." : "Cek Rilis Terbaru dari GitHub"}
           </button>
-        )}
+          {editingId && (
+            <button
+              type="button"
+              onClick={resetForm}
+              className="rounded-lg border border-charcoal/15 px-3 py-1.5 text-xs font-semibold text-charcoal/75 hover:text-emerald-deep dark:border-paper/15 dark:text-paper/75"
+            >
+              Batal Edit
+            </button>
+          )}
+        </div>
       </div>
 
       {message && (
@@ -162,6 +201,31 @@ export function ReleaseManager({ releases, onReleasesChange }: ReleaseManagerPro
         </div>
       )}
 
+      {githubReleases.length > 0 && (
+        <div className="mt-4 rounded-xl border border-emerald-deep/20 bg-paper p-3.5 text-xs dark:border-gold/20 dark:bg-charcoal">
+          <p className="font-bold text-emerald-deep dark:text-gold">
+            Rilis terdeteksi di GitHub ({githubReleases.length}):
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {githubReleases.map((gh) => (
+              <button
+                key={gh.id}
+                type="button"
+                onClick={() => applyFromGitHub(gh)}
+                className="rounded-lg border border-charcoal/15 bg-paper-elevated px-3 py-1.5 text-left transition hover:border-emerald-deep dark:border-paper/15 dark:bg-charcoal-elevated dark:hover:border-gold"
+              >
+                <span className="font-semibold">
+                  {gh.tagName} (v{gh.versionName})
+                </span>
+                <span className="ml-2 text-[11px] opacity-65">
+                  {formatBytes(gh.fileSizeBytes)} · {gh.githubDownloads}x unduh GitHub
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <form onSubmit={handleSubmit} className="mt-5 grid gap-4 sm:grid-cols-2">
         <div>
           <label className="block text-xs font-semibold text-charcoal/80 dark:text-paper/80">
@@ -170,7 +234,7 @@ export function ReleaseManager({ releases, onReleasesChange }: ReleaseManagerPro
           <input
             type="text"
             required
-            placeholder="2.4.0"
+            placeholder="1.0.0"
             value={versionName}
             onChange={(e) => setVersionName(e.target.value)}
             className="mt-1 w-full rounded-xl border border-charcoal/15 bg-paper px-3 py-2 text-sm dark:border-paper/15 dark:bg-charcoal"
@@ -185,7 +249,7 @@ export function ReleaseManager({ releases, onReleasesChange }: ReleaseManagerPro
             type="number"
             required
             min={1}
-            placeholder="24"
+            placeholder="1"
             value={versionCode}
             onChange={(e) => setVersionCode(e.target.value)}
             className="mt-1 w-full rounded-xl border border-charcoal/15 bg-paper px-3 py-2 text-sm dark:border-paper/15 dark:bg-charcoal"
@@ -193,24 +257,9 @@ export function ReleaseManager({ releases, onReleasesChange }: ReleaseManagerPro
         </div>
 
         <div className="sm:col-span-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label className="block text-xs font-semibold text-charcoal/80 dark:text-paper/80">
-              URL File APK (HTTPS / Firebase Storage)
-            </label>
-            <label className="cursor-pointer text-xs font-semibold text-emerald-deep hover:underline dark:text-gold">
-              {uploading ? "Mengunggah..." : "Unggah APK ke Storage"}
-              <input
-                type="file"
-                accept=".apk,application/vnd.android.package-archive"
-                disabled={uploading}
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) void handleFileUpload(file);
-                }}
-              />
-            </label>
-          </div>
+          <label className="block text-xs font-semibold text-charcoal/80 dark:text-paper/80">
+            URL File APK (GitHub Releases HTTPS)
+          </label>
           <input
             type="url"
             required
@@ -268,20 +317,20 @@ export function ReleaseManager({ releases, onReleasesChange }: ReleaseManagerPro
               onChange={(e) => setIsLatest(e.target.checked)}
               className="h-4 w-4 accent-emerald-deep"
             />
-            Jadikan versi terbaru di halaman publik
+            Tandai sebagai rilis terbaru di catatan Firestore
           </label>
 
           <button
             type="submit"
-            disabled={saving || uploading}
+            disabled={saving}
             className="rounded-xl bg-emerald-deep px-5 py-2.5 text-xs font-semibold text-paper transition hover:bg-emerald-hover disabled:opacity-60"
           >
-            {saving ? "Menyimpan..." : editingId ? "Perbarui Rilis" : "Simpan Rilis Baru"}
+            {saving ? "Menyimpan..." : editingId ? "Perbarui Rilis" : "Simpan Catatan Rilis"}
           </button>
         </div>
       </form>
 
-      {/* Daftar rilis */}
+      {/* Daftar rilis tersimpan */}
       <div className="mt-6 overflow-x-auto border-t border-charcoal/10 pt-5 dark:border-paper/10">
         <table className="w-full text-left text-xs">
           <thead>
@@ -297,7 +346,7 @@ export function ReleaseManager({ releases, onReleasesChange }: ReleaseManagerPro
             {releases.length === 0 ? (
               <tr>
                 <td colSpan={5} className="py-6 text-center text-charcoal/55 dark:text-paper/55">
-                  Belum ada rilis APK tersimpan di Firestore.
+                  Belum ada catatan rilis di Firestore — klik &ldquo;Cek Rilis Terbaru dari GitHub&rdquo; di atas.
                 </td>
               </tr>
             ) : (
