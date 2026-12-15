@@ -5,10 +5,12 @@
 @theme inline {
   --color-paper: #F8F6F1;
   --color-paper-elevated: #FFFFFF;
+  --color-paper-muted: #EFECE3;
   --color-emerald-deep: #1F6E58;
-  --color-emerald-hover: #185746;
+  --color-emerald-hover: #175443;
   --color-charcoal: #111315;
-  --color-charcoal-elevated: #191D20;
+  --color-charcoal-elevated: #181C20;
+  --color-charcoal-muted: #22272D;
   --color-gold: #D4AF37;
   --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -35,4 +37,15 @@ body {
 .dark body {
   background-color: #111315;
   color: #F8F6F1;
+}
+
+.islamic-grid-bg {
+  background-image:
+    radial-gradient(circle at 1px 1px, rgba(31, 110, 88, 0.08) 1px, transparent 0);
+  background-size: 28px 28px;
+}
+
+.dark .islamic-grid-bg {
+  background-image:
+    radial-gradient(circle at 1px 1px, rgba(212, 175, 55, 0.08) 1px, transparent 0);
 }

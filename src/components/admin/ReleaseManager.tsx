@@ -214,7 +214,7 @@ export function ReleaseManager({ releases, onReleasesChange }: ReleaseManagerPro
           <input
             type="url"
             required
-            placeholder="https://firebasestorage.googleapis.com/..."
+            placeholder="https://github.com/LangKingz/quran-website/releases/download/Quran/Quran.apk"
             value={apkUrl}
             onChange={(e) => setApkUrl(e.target.value)}
             className="mt-1 w-full rounded-xl border border-charcoal/15 bg-paper px-3 py-2 text-sm dark:border-paper/15 dark:bg-charcoal"

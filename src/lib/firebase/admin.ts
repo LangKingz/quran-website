@@ -35,6 +35,15 @@ function createAdminApp(): App {
   );
 }
 
+export function isFirebaseAdminConfigured(): boolean {
+  return Boolean(
+    (process.env.FIREBASE_PROJECT_ID &&
+      process.env.FIREBASE_CLIENT_EMAIL &&
+      process.env.FIREBASE_PRIVATE_KEY) ||
+      process.env.GOOGLE_APPLICATION_CREDENTIALS
+  );
+}
+
 export function getAdminApp(): App {
   return getApps().some((app) => app.name === ADMIN_APP_NAME) ? getApp(ADMIN_APP_NAME) : createAdminApp();
 }

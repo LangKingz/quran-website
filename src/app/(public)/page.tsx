@@ -1,7 +1,9 @@
 import Link from "next/link";
-import { BrandLogo } from "@/components/BrandLogo";
 import { DownloadApkButton } from "@/components/DownloadApkButton";
+import { PhoneShowcase } from "@/components/PhoneShowcase";
+import { DEFAULT_RELEASE } from "@/lib/constants";
 import { formatBytes, formatDateId } from "@/lib/dates";
+import { isFirebaseAdminConfigured } from "@/lib/firebase/admin";
 import { getLatestRelease } from "@/lib/server/releases";
 import type { AppRelease } from "@/lib/types";
 
@@ -9,203 +11,206 @@ export const dynamic = "force-dynamic";
 
 const features = [
   {
+    tag: "Mushaf",
     title: "Mushaf Teks Menyatu Klik per Ayat",
     description:
-      "Tampilan ayat mengalir rapi layaknya mushaf cetak. Ketuk ayat mana saja untuk menyorot, membaca terjemahan, menandai bookmark, atau memutar murattal.",
-    tag: "Mushaf",
+      "Ayat tersusun mengalir rapi layaknya mushaf cetak. Ketuk ayat mana saja untuk menyorot, membaca terjemahan Kemenag RI, menandai bacaan terakhir, atau memutar murattal.",
+    highlight: true,
   },
   {
+    tag: "Reader",
     title: "Mode Buku vs Scroll Bebas",
     description:
-      "Pilih pengalaman membaca yang paling nyaman: geser halaman ala buku fisik (Mode Buku) atau gulir vertikal tanpa batas (Scroll Bebas) sesuai kebiasaan mengaji.",
-    tag: "Reader",
+      "Beralih bebas antara tampilan geser per halaman ala buku fisik (Mode Buku) atau gulir vertikal tanpa batas (Scroll Bebas) sesuai kenyamanan mata.",
+    highlight: false,
   },
   {
+    tag: "Shalat",
     title: "Jadwal Shalat Kemenag RI & Animasi Langit",
     description:
-      "Waktu shalat presisi untuk seluruh kabupaten/kota di Indonesia mengacu pada Bimas Islam Kemenag RI, dilengkapi latar langit dinamis yang mengikuti fajar hingga malam.",
-    tag: "Shalat",
+      "Waktu shalat akurat untuk seluruh kabupaten/kota Indonesia mengacu Bimas Islam Kemenag RI, dengan latar langit dinamis yang mengikuti fajar hingga malam.",
+    highlight: false,
   },
   {
+    tag: "Adzan",
     title: "4 Suara Adzan Offline",
     description:
-      "Pilihan 4 muadzin siap pakai langsung di perangkat tanpa kuota internet, lengkap dengan notifikasi pengingat shalat yang tetap andal di latar belakang.",
-    tag: "Adzan",
+      "Empat pilihan muadzin sudah dibundel di dalam aplikasi sehingga pengingat shalat tetap berbunyi lantang walau perangkat tanpa koneksi internet.",
+    highlight: false,
   },
   {
-    title: "Kompas Kiblat Presisi",
-    description:
-      "Penunjuk arah Ka'bah real-time memanfaatkan sensor magnetik dan orientasi perangkat dengan indikator kalibrasi agar arah tetap akurat.",
     tag: "Kiblat",
+    title: "Kompas Kiblat Real-Time",
+    description:
+      "Penunjuk arah Ka'bah memanfaatkan sensor magnetik perangkat lengkap dengan indikator kalibrasi agar arah tetap presisi di mana pun Anda berada.",
+    highlight: false,
   },
   {
+    tag: "Ibadah",
     title: "Tasbih Haptic & Statistik Ngaji",
     description:
-      "Hitung dzikir dengan umpan balik getar halus (haptic) tanpa harus menatap layar, serta pantau konsistensi bacaan harian dan target khatam melalui Statistik Ngaji.",
-    tag: "Ibadah",
+      "Hitung dzikir dengan getaran lembut tanpa menatap layar, serta pantau konsistensi bacaan harian dan target khatam melalui Statistik Ngaji lokal.",
+    highlight: true,
+  },
+];
+
+const installSteps = [
+  {
+    step: "01",
+    title: "Unduh Quran.apk",
+    desc: "Klik tombol Download APK di halaman ini untuk mengunduh berkas instalasi resmi dari GitHub Releases.",
+  },
+  {
+    step: "02",
+    title: "Izinkan Sumber Instalasi",
+    desc: "Buka berkas APK lalu aktifkan izin 'Install unknown apps' untuk browser atau File Manager Anda.",
+  },
+  {
+    step: "03",
+    title: "Siap Mengaji Offline",
+    desc: "Pilih kota jadwal shalat, pilih suara adzan offline favorit, dan mulai tilawah dengan tenang.",
   },
 ];
 
 const dataSources = [
   {
     name: "Kementerian Agama RI",
-    role: "Rujukan Teks & Terjemahan",
+    role: "Standar Teks & Terjemahan",
     detail:
-      "Standar teks Al-Qur'an dan terjemahan bahasa Indonesia mengacu pada rujukan resmi Lajnah Pentashihan Mushaf Al-Qur'an Kementerian Agama RI.",
+      "Rujukan teks mushaf Al-Qur'an dan terjemahan resmi berbahasa Indonesia sesuai standar Lajnah Pentashihan Mushaf Al-Qur'an Kemenag RI.",
   },
   {
     name: "Bimas Islam Kemenag RI",
     role: "Jadwal Shalat Nasional",
     detail:
-      "Data jadwal imsakiyah dan waktu shalat 5 waktu disinkronkan per kabupaten/kota di Indonesia berdasarkan hisab resmi Direktorat Jenderal Bimas Islam.",
+      "Hisab waktu shalat 5 waktu dan imsakiyah resmi per kabupaten/kota di seluruh Indonesia yang disinkronkan dan disimpan lokal.",
   },
   {
     name: "EQuran.id",
-    role: "API Mushaf & Audio Murattal",
+    role: "API Surah & Audio Murattal",
     detail:
-      "Penyedia antarmuka data surah, tafsir ringkas, transliterasi, dan aliran audio murattal yang selanjutnya di-cache lokal di perangkat pengguna.",
+      "Sumber data surah, transliterasi, tafsir ringkas, dan audio murattal yang di-cache secara offline-first melalui Android Room.",
   },
 ];
 
-async function fetchLatestReleaseSafe(): Promise<AppRelease | null> {
+async function resolveLatestRelease(): Promise<AppRelease> {
+  if (!isFirebaseAdminConfigured()) return DEFAULT_RELEASE;
   try {
-    return await getLatestRelease();
+    return (await getLatestRelease()) ?? DEFAULT_RELEASE;
   } catch {
-    return null;
+    return DEFAULT_RELEASE;
   }
 }
 
 export default async function LandingPage() {
-  const latest = await fetchLatestReleaseSafe();
+  const release = await resolveLatestRelease();
 
   return (
     <div>
       {/* Hero Section */}
-      <section className="relative overflow-hidden border-b border-charcoal/10 dark:border-paper/10">
+      <section className="islamic-grid-bg relative overflow-hidden border-b border-charcoal/10 dark:border-paper/10">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(31,110,88,0.12),transparent_55%),radial-gradient(ellipse_at_bottom_left,rgba(212,175,55,0.10),transparent_55%)]"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(31,110,88,0.16),transparent_55%),radial-gradient(ellipse_at_bottom_left,rgba(212,175,55,0.12),transparent_55%)]"
         />
-        <div className="relative mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
+
+        <div className="relative mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20 lg:py-24">
           <div className="grid items-center gap-12 lg:grid-cols-12">
             <div className="lg:col-span-7">
-              <div className="inline-flex items-center gap-2 rounded-full border border-emerald-deep/25 bg-emerald-deep/10 px-3.5 py-1 text-xs font-semibold text-emerald-deep dark:border-gold/30 dark:bg-gold/10 dark:text-gold">
+              <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-emerald-deep/25 bg-paper-elevated/90 px-3.5 py-1.5 text-xs font-semibold text-emerald-deep shadow-xs dark:border-gold/30 dark:bg-charcoal-elevated/90 dark:text-gold">
                 <span className="h-2 w-2 rounded-full bg-emerald-deep dark:bg-gold" />
-                {latest ? `Rilis Terbaru v${latest.versionName}` : "Aplikasi Android Resmi"}
-                <span className="font-mono opacity-75">· com.quran.digital</span>
+                <span>Rilis Resmi v{release.versionName}</span>
+                <span className="opacity-40">•</span>
+                <span className="font-mono text-[11px] opacity-80">com.quran.digital</span>
               </div>
 
-              <h1 className="mt-6 text-4xl font-extrabold tracking-tight text-charcoal dark:text-paper sm:text-5xl">
-                Al-Qur&apos;an Digital yang tenang, jernih, dan siap dibaca kapan saja.
+              <h1 className="mt-6 text-4xl font-extrabold tracking-tight text-charcoal dark:text-paper sm:text-5xl lg:text-[3.25rem] lg:leading-[1.12]">
+                Mushaf Al-Qur&apos;an Android yang{" "}
+                <span className="text-emerald-deep dark:text-gold">tenang, offline,</span> dan bebas iklan.
               </h1>
 
               <p className="mt-5 max-w-2xl text-base leading-relaxed text-charcoal/75 dark:text-paper/75 sm:text-lg">
-                Dirancang khusus untuk kenyamanan mata dengan nuansa kertas hangat, mushaf teks menyatu klik per
-                ayat, jadwal shalat Kemenag RI, 4 suara adzan offline, kompas kiblat, hingga statistik ngaji—tanpa
-                iklan mengganggu dan tanpa pelacakan data sensitif.
+                Nikmati pengalaman membaca mushaf teks menyatu klik per ayat dengan nuansa kertas hangat, jadwal
+                shalat resmi Kemenag RI, 4 suara adzan offline, kompas kiblat, tasbih haptic, hingga statistik
+                ngaji—semua tersimpan aman di perangkat Anda.
               </p>
 
+              {/* Tombol CTA Utama */}
               <div className="mt-8 flex flex-wrap items-center gap-3.5">
                 <DownloadApkButton
-                  apkUrl={latest?.apkUrl ?? null}
-                  versionName={latest?.versionName ?? null}
+                  apkUrl={release.apkUrl}
+                  versionName={release.versionName}
+                  label="Download APK Gratis"
                 />
                 <Link
                   href="/panduan"
-                  className="inline-flex items-center justify-center rounded-xl border border-charcoal/15 bg-paper-elevated px-5 py-3.5 text-sm font-semibold text-charcoal transition hover:border-emerald-deep/50 hover:text-emerald-deep dark:border-paper/15 dark:bg-charcoal-elevated dark:text-paper dark:hover:border-gold/50 dark:hover:text-gold"
+                  className="inline-flex items-center justify-center rounded-2xl border border-charcoal/15 bg-paper-elevated px-5 py-3.5 text-sm font-semibold text-charcoal transition hover:border-emerald-deep/50 hover:text-emerald-deep dark:border-paper/15 dark:bg-charcoal-elevated dark:text-paper dark:hover:border-gold/50 dark:hover:text-gold"
                 >
-                  Baca Panduan Instalasi
+                  Cara Instalasi &amp; Panduan
                 </Link>
               </div>
 
-              {/* Metadata rilis terbaru */}
-              <dl className="mt-8 grid max-w-xl grid-cols-2 gap-4 rounded-2xl border border-charcoal/10 bg-paper-elevated/80 p-4 text-xs dark:border-paper/10 dark:bg-charcoal-elevated/80 sm:grid-cols-4">
+              {/* Strip Spesifikasi Singkat */}
+              <dl className="mt-8 grid max-w-xl grid-cols-2 gap-3 rounded-2xl border border-charcoal/10 bg-paper-elevated/90 p-4 text-xs backdrop-blur-sm dark:border-paper/10 dark:bg-charcoal-elevated/90 sm:grid-cols-4">
                 <div>
-                  <dt className="text-charcoal/55 dark:text-paper/55">Versi</dt>
-                  <dd className="mt-1 font-semibold text-charcoal dark:text-paper">
-                    {latest ? `v${latest.versionName}` : "Belum dirilis"}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-charcoal/55 dark:text-paper/55">Ukuran APK</dt>
-                  <dd className="mt-1 font-semibold text-charcoal dark:text-paper">
-                    {latest ? formatBytes(latest.fileSizeBytes) : "-"}
-                  </dd>
+                  <dt className="text-charcoal/55 dark:text-paper/55">Versi APK</dt>
+                  <dd className="mt-1 font-bold text-charcoal dark:text-paper">v{release.versionName}</dd>
                 </div>
                 <div>
                   <dt className="text-charcoal/55 dark:text-paper/55">Min. Android</dt>
-                  <dd className="mt-1 font-semibold text-charcoal dark:text-paper">
-                    {latest?.minAndroid ? `Android ${latest.minAndroid}` : "Android 8.0+"}
+                  <dd className="mt-1 font-bold text-charcoal dark:text-paper">
+                    Android {release.minAndroid ?? "8.0"}+
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-charcoal/55 dark:text-paper/55">Ukuran</dt>
+                  <dd className="mt-1 font-bold text-charcoal dark:text-paper">
+                    {release.fileSizeBytes ? formatBytes(release.fileSizeBytes) : "Ringan (APK)"}
                   </dd>
                 </div>
                 <div>
                   <dt className="text-charcoal/55 dark:text-paper/55">Diperbarui</dt>
-                  <dd className="mt-1 font-semibold text-charcoal dark:text-paper">
-                    {latest ? formatDateId(latest.publishedAt) : "-"}
+                  <dd className="mt-1 font-bold text-charcoal dark:text-paper">
+                    {formatDateId(release.publishedAt)}
                   </dd>
                 </div>
               </dl>
+
+              {/* Catatan rilis ringkas */}
+              {release.changelog && (
+                <div className="mt-5 max-w-xl rounded-2xl border border-emerald-deep/15 bg-emerald-deep/5 px-4 py-3 text-xs dark:border-gold/20 dark:bg-gold/5">
+                  <p className="font-bold text-emerald-deep dark:text-gold">
+                    Yang baru di v{release.versionName}:
+                  </p>
+                  <p className="mt-1 whitespace-pre-line leading-relaxed text-charcoal/75 dark:text-paper/75">
+                    {release.changelog}
+                  </p>
+                </div>
+              )}
             </div>
 
-            {/* Kartu pratinjau aplikasi */}
+            {/* Mockup Smartphone Interaktif */}
             <div className="lg:col-span-5">
-              <div className="rounded-3xl border border-charcoal/10 bg-paper-elevated p-6 shadow-sm dark:border-paper/10 dark:bg-charcoal-elevated">
-                <div className="flex items-center gap-3.5 border-b border-charcoal/10 pb-5 dark:border-paper/10">
-                  <BrandLogo size={52} />
-                  <div>
-                    <p className="text-base font-bold text-charcoal dark:text-paper">Al-Qur&apos;an Digital</p>
-                    <p className="text-xs text-charcoal/60 dark:text-paper/60">
-                      Offline-First · Room Database · Gratis
-                    </p>
-                  </div>
-                </div>
-
-                {/* Cuplikan tampilan mushaf bergaya Warm Paper */}
-                <div className="mt-5 rounded-2xl border border-gold/30 bg-paper p-5 dark:border-gold/25 dark:bg-charcoal">
-                  <div className="flex items-center justify-between text-[11px] font-medium text-emerald-deep dark:text-gold">
-                    <span>QS. Al-Fatihah · 1–3</span>
-                    <span>Mode Buku</span>
-                  </div>
-                  <p
-                    dir="rtl"
-                    className="mt-3 text-right text-2xl leading-loose text-charcoal dark:text-paper"
-                  >
-                    بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ ﴿١﴾ اَلْحَمْدُ لِلّٰهِ رَبِّ الْعٰلَمِيْنَ ﴿٢﴾ الرَّحْمٰنِ الرَّحِيْمِ ﴿٣﴾
-                  </p>
-                  <p className="mt-3 border-t border-charcoal/10 pt-3 text-xs leading-relaxed text-charcoal/70 dark:border-paper/10 dark:text-paper/70">
-                    Ketuk ayat mana saja untuk menampilkan terjemahan Kemenag RI, audio murattal, atau menandai
-                    bacaan terakhir.
-                  </p>
-                </div>
-
-                {latest?.changelog && (
-                  <div className="mt-5 rounded-2xl bg-emerald-deep/5 p-4 dark:bg-paper/5">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-emerald-deep dark:text-gold">
-                      Catatan Rilis v{latest.versionName}
-                    </p>
-                    <p className="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-charcoal/75 dark:text-paper/75">
-                      {latest.changelog}
-                    </p>
-                  </div>
-                )}
-              </div>
+              <PhoneShowcase />
             </div>
           </div>
         </div>
       </section>
 
-      {/* Showcase Fitur Unggulan */}
-      <section id="fitur" className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
-        <div className="max-w-2xl">
-          <p className="text-xs font-semibold uppercase tracking-widest text-emerald-deep dark:text-gold">
-            Fitur Unggulan
-          </p>
-          <h2 className="mt-2 text-2xl font-bold tracking-tight text-charcoal dark:text-paper sm:text-3xl">
-            Satu aplikasi untuk tilawah, waktu shalat, dan dzikir harian.
-          </h2>
-          <p className="mt-3 text-sm leading-relaxed text-charcoal/70 dark:text-paper/70">
-            Setiap fitur dibuat ringan, responsif, dan tetap bekerja optimal meski perangkat tidak terhubung ke
-            internet.
+      {/* Showcase Fitur Unggulan (Bento Grid) */}
+      <section id="fitur" className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
+        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
+          <div className="max-w-2xl">
+            <p className="text-xs font-bold uppercase tracking-widest text-emerald-deep dark:text-gold">
+              Fitur Unggulan
+            </p>
+            <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-charcoal dark:text-paper sm:text-3xl">
+              Dirancang untuk kenyamanan tilawah dan ibadah harian.
+            </h2>
+          </div>
+          <p className="max-w-md text-sm text-charcoal/65 dark:text-paper/65">
+            Dibangun dengan arsitektur offline-first (Room) sehingga tetap cepat, hemat baterai, dan dapat dipakai
+            tanpa kuota internet.
           </p>
         </div>
 
@@ -213,55 +218,108 @@ export default async function LandingPage() {
           {features.map((feature) => (
             <article
               key={feature.title}
-              className="flex flex-col justify-between rounded-2xl border border-charcoal/10 bg-paper-elevated p-6 transition hover:border-emerald-deep/40 dark:border-paper/10 dark:bg-charcoal-elevated dark:hover:border-gold/40"
+              className={`rounded-3xl border p-6 transition hover:-translate-y-0.5 ${
+                feature.highlight
+                  ? "border-emerald-deep/25 bg-gradient-to-br from-paper-elevated to-emerald-deep/[0.04] dark:border-gold/25 dark:from-charcoal-elevated dark:to-gold/[0.04]"
+                  : "border-charcoal/10 bg-paper-elevated dark:border-paper/10 dark:bg-charcoal-elevated"
+              }`}
             >
-              <div>
-                <span className="inline-block rounded-md bg-emerald-deep/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-deep dark:bg-gold/15 dark:text-gold">
-                  {feature.tag}
-                </span>
-                <h3 className="mt-4 text-base font-bold text-charcoal dark:text-paper">{feature.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-charcoal/70 dark:text-paper/70">
-                  {feature.description}
-                </p>
-              </div>
+              <span className="inline-flex items-center rounded-lg bg-emerald-deep/10 px-2.5 py-1 text-[11px] font-bold text-emerald-deep dark:bg-gold/15 dark:text-gold">
+                {feature.tag}
+              </span>
+              <h3 className="mt-4 text-base font-bold text-charcoal dark:text-paper">{feature.title}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-charcoal/70 dark:text-paper/70">
+                {feature.description}
+              </p>
             </article>
           ))}
         </div>
       </section>
 
-      {/* Transparansi Sumber Data Resmi */}
-      <section className="border-t border-charcoal/10 bg-paper-elevated/60 dark:border-paper/10 dark:bg-charcoal-elevated/60">
-        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
-          <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
-            <div className="max-w-2xl">
-              <p className="text-xs font-semibold uppercase tracking-widest text-emerald-deep dark:text-gold">
-                Transparansi Sumber Data
+      {/* Cara Instalasi Singkat */}
+      <section className="border-y border-charcoal/10 bg-paper-elevated/70 dark:border-paper/10 dark:bg-charcoal-elevated/70">
+        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-widest text-emerald-deep dark:text-gold">
+                Mulai dalam 1 Menit
               </p>
-              <h2 className="mt-2 text-2xl font-bold tracking-tight text-charcoal dark:text-paper sm:text-3xl">
-                Mengacu pada lembaga &amp; penyedia data resmi Indonesia.
+              <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-charcoal dark:text-paper">
+                3 Langkah Mudah Instalasi APK
               </h2>
             </div>
             <Link
-              href="/docs"
+              href="/panduan"
               className="text-sm font-semibold text-emerald-deep hover:underline dark:text-gold"
             >
-              Pelajari arsitektur &amp; privasi &rarr;
+              Lihat panduan lengkap &amp; setting Adzan &rarr;
             </Link>
           </div>
 
-          <div className="mt-10 grid gap-5 md:grid-cols-3">
-            {dataSources.map((src) => (
+          <div className="mt-8 grid gap-5 md:grid-cols-3">
+            {installSteps.map((item) => (
               <div
-                key={src.name}
+                key={item.step}
                 className="rounded-2xl border border-charcoal/10 bg-paper p-6 dark:border-paper/10 dark:bg-charcoal"
               >
-                <p className="text-xs font-semibold text-gold">{src.role}</p>
-                <h3 className="mt-1.5 text-lg font-bold text-charcoal dark:text-paper">{src.name}</h3>
-                <p className="mt-2.5 text-sm leading-relaxed text-charcoal/70 dark:text-paper/70">
-                  {src.detail}
-                </p>
+                <span className="font-mono text-2xl font-extrabold text-emerald-deep/30 dark:text-gold/35">
+                  {item.step}
+                </span>
+                <h3 className="mt-2 text-base font-bold text-charcoal dark:text-paper">{item.title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-charcoal/70 dark:text-paper/70">{item.desc}</p>
               </div>
             ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Transparansi Sumber Data Resmi */}
+      <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
+        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
+          <div className="max-w-2xl">
+            <p className="text-xs font-bold uppercase tracking-widest text-emerald-deep dark:text-gold">
+              Transparansi Sumber Data
+            </p>
+            <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-charcoal dark:text-paper sm:text-3xl">
+              Mengacu pada sumber resmi &amp; tepercaya di Indonesia.
+            </h2>
+          </div>
+          <Link href="/docs" className="text-sm font-semibold text-emerald-deep hover:underline dark:text-gold">
+            Baca dokumentasi arsitektur &amp; privasi &rarr;
+          </Link>
+        </div>
+
+        <div className="mt-10 grid gap-5 md:grid-cols-3">
+          {dataSources.map((src) => (
+            <div
+              key={src.name}
+              className="rounded-3xl border border-charcoal/10 bg-paper-elevated p-6 dark:border-paper/10 dark:bg-charcoal-elevated"
+            >
+              <p className="text-xs font-bold text-gold">{src.role}</p>
+              <h3 className="mt-1.5 text-lg font-bold text-charcoal dark:text-paper">{src.name}</h3>
+              <p className="mt-2.5 text-sm leading-relaxed text-charcoal/70 dark:text-paper/70">{src.detail}</p>
+            </div>
+          ))}
+        </div>
+
+        {/* CTA Banner Penutup */}
+        <div className="mt-16 overflow-hidden rounded-3xl bg-emerald-deep px-6 py-10 text-paper shadow-lg sm:px-10 sm:py-12">
+          <div className="flex flex-col items-start justify-between gap-6 md:flex-row md:items-center">
+            <div className="max-w-xl">
+              <p className="text-xs font-bold uppercase tracking-widest text-gold">Siap Mengaji Hari Ini</p>
+              <h2 className="mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl">
+                Unduh Al-Qur&apos;an Digital untuk Android sekarang.
+              </h2>
+              <p className="mt-2 text-sm text-paper/80">
+                Gratis selamanya, bebas iklan, tanpa pelacakan data sensitif, dan tetap lancar saat offline.
+              </p>
+            </div>
+            <DownloadApkButton
+              apkUrl={release.apkUrl}
+              versionName={release.versionName}
+              label="Download Quran.apk"
+              className="bg-paper text-emerald-deep hover:bg-paper-muted shadow-none"
+            />
           </div>
         </div>
       </section>

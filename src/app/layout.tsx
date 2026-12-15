@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
+import { resolveSiteUrl } from "@/lib/constants";
 import "./globals.css";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -8,16 +9,14 @@ const plusJakarta = Plus_Jakarta_Sans({
   display: "swap",
 });
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
-
 export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl),
+  metadataBase: resolveSiteUrl(),
   title: {
     default: "Al-Qur'an Digital — Aplikasi Android Mushaf, Jadwal Shalat & Adzan",
     template: "%s | Al-Qur'an Digital",
   },
   description:
-    "Website resmi pendamping aplikasi Android Al-Qur'an Digital (com.quran.digital). Mushaf teks menyatu klik per ayat, Mode Buku vs Scroll Bebas, Jadwal Shalat Kemenag RI, 4 suara Adzan offline, Kompas Kiblat, dan Tasbih Haptic.",
+    "Unduh aplikasi Android Al-Qur'an Digital (com.quran.digital). Mushaf teks menyatu klik per ayat, Mode Buku vs Scroll Bebas, Jadwal Shalat Kemenag RI dengan animasi langit, 4 suara Adzan offline, Kompas Kiblat, dan Tasbih Haptic.",
 };
 
 const themeInitScript = `

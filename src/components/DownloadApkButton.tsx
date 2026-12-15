@@ -1,12 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import { DEFAULT_APK_URL } from "@/lib/constants";
 
 interface DownloadApkButtonProps {
-  apkUrl: string | null;
-  versionName: string | null;
+  apkUrl?: string | null;
+  versionName?: string | null;
   className?: string;
   label?: string;
+  variant?: "primary" | "secondary";
 }
 
 export function DownloadApkButton({
@@ -14,69 +16,72 @@ export function DownloadApkButton({
   versionName,
   className = "",
   label = "Download APK",
+  variant = "primary",
 }: DownloadApkButtonProps) {
-  const [loading, setLoading] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const resolvedUrl = apkUrl?.trim() || DEFAULT_APK_URL;
 
-  async function handleDownload() {
-    if (!apkUrl || loading) return;
-    setLoading(true);
+  function handleDownloadClick() {
+    setDownloading(true);
+
+    const payload = JSON.stringify({
+      type: "apk_download",
+      path: typeof window !== "undefined" ? window.location.pathname || "/" : "/",
+      appVersion: versionName ?? null,
+      referrer: typeof document !== "undefined" ? document.referrer || null : null,
+      timestamp: new Date().toISOString(),
+    });
+
     try {
-      await fetch("/api/analytics/traffic", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type: "apk_download",
-          path: window.location.pathname || "/",
-          appVersion: versionName,
-          referrer: document.referrer || null,
-          timestamp: new Date().toISOString(),
-        }),
-        keepalive: true,
-      }).catch(() => {
-        // Tetap lanjutkan unduhan walau logging gagal.
-      });
-
-      const anchor = document.createElement("a");
-      anchor.href = apkUrl;
-      anchor.rel = "noopener noreferrer";
-      anchor.target = "_blank";
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-    } finally {
-      setLoading(false);
+      if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+        navigator.sendBeacon(
+          "/api/analytics/traffic",
+          new Blob([payload], { type: "application/json" })
+        );
+      } else {
+        void fetch("/api/analytics/traffic", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: payload,
+          keepalive: true,
+        }).catch(() => {});
+      }
+    } catch {
+      // Abaikan kegagalan analitik agar proses unduhan tetap mulus.
     }
+
+    setTimeout(() => setDownloading(false), 1800);
   }
 
-  if (!apkUrl) {
-    return (
-      <button
-        type="button"
-        disabled
-        className={`inline-flex items-center justify-center gap-2 rounded-xl bg-charcoal/15 px-6 py-3.5 text-sm font-semibold text-charcoal/60 dark:bg-paper/10 dark:text-paper/50 cursor-not-allowed ${className}`}
-      >
-        Rilis APK belum tersedia
-      </button>
-    );
-  }
+  const baseStyle =
+    variant === "primary"
+      ? "bg-emerald-deep text-paper shadow-md shadow-emerald-deep/20 hover:bg-emerald-hover dark:shadow-black/30"
+      : "border border-emerald-deep/30 bg-paper-elevated text-emerald-deep hover:border-emerald-deep hover:bg-emerald-deep/5 dark:border-gold/35 dark:bg-charcoal-elevated dark:text-gold dark:hover:bg-gold/10";
 
   return (
-    <button
-      type="button"
-      onClick={handleDownload}
-      disabled={loading}
-      className={`inline-flex items-center justify-center gap-2.5 rounded-xl bg-emerald-deep px-6 py-3.5 text-sm font-semibold text-paper shadow-sm transition hover:bg-emerald-hover active:scale-[0.99] disabled:opacity-70 ${className}`}
+    <a
+      href={resolvedUrl}
+      download="Quran.apk"
+      rel="noopener noreferrer"
+      onClick={handleDownloadClick}
+      className={`inline-flex items-center justify-center gap-2.5 rounded-2xl px-6 py-3.5 text-sm font-semibold transition active:scale-[0.99] ${baseStyle} ${className}`}
     >
-      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2}>
+      <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth={2}>
         <path d="M12 3v12m0 0 4-4m-4 4-4-4" strokeLinecap="round" strokeLinejoin="round" />
         <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" strokeLinecap="round" />
       </svg>
-      <span>{loading ? "Menyiapkan unduhan..." : label}</span>
+      <span>{downloading ? "Memulai Unduhan..." : label}</span>
       {versionName && (
-        <span className="rounded-md bg-paper/15 px-2 py-0.5 text-xs font-medium text-paper">
+        <span
+          className={`rounded-lg px-2 py-0.5 text-[11px] font-semibold ${
+            variant === "primary"
+              ? "bg-paper/15 text-paper"
+              : "bg-emerald-deep/10 text-emerald-deep dark:bg-gold/15 dark:text-gold"
+          }`}
+        >
           v{versionName}
         </span>
       )}
-    </button>
+    </a>
   );
 }
